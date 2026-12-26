@@ -1,8 +1,8 @@
 """Collect the saved runs into one table: accuracy, parameters, training and inference efficiency.
 
-    uv run compare.py                    # final runs (evaluated on test), as a Markdown table
-    uv run compare.py --all              # tuning runs too (their cost counts in the total)
-    uv run compare.py --csv runs.csv     # also write a CSV
+    uv run scripts/compare.py                    # final runs (evaluated on test), as a Markdown table
+    uv run scripts/compare.py --all              # tuning runs too (their cost counts in the total)
+    uv run scripts/compare.py --csv runs.csv     # also write a CSV
 
 Timings are only comparable between runs on the same hardware: the device and GPU are columns.
 Runs made before efficiency was recorded have empty efficiency columns.
