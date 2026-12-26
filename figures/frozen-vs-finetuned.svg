@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 364" width="800" height="364" font-family="Helvetica, Arial, sans-serif">
+<rect width="800" height="364" fill="#ffffff" rx="10"/>
+<circle cx="31.0" cy="26.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<text x="45.0" y="31.0" font-size="14" text-anchor="start" font-weight="400" fill="#66727f">Frozen</text>
+<circle cx="115.0" cy="26.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="129.0" y="31.0" font-size="14" text-anchor="start" font-weight="400" fill="#66727f">LoRA</text>
+<path d="M180.0 50.0L180.0 324.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="180.0" y="344.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">80%</text>
+<path d="M315.0 50.0L315.0 324.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="315.0" y="344.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">84%</text>
+<path d="M450.0 50.0L450.0 324.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="450.0" y="344.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">88%</text>
+<path d="M585.0 50.0L585.0 324.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="585.0" y="344.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">92%</text>
+<path d="M720.0 50.0L720.0 324.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="720.0" y="344.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">96%</text>
+<text x="24.0" y="77.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">BERT-large</text>
+<path d="M518.6 72.0L625.3 72.0" stroke="#111111" stroke-width="2"/>
+<circle cx="518.6" cy="72.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="625.3" cy="72.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="504.6" y="77.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">90.0</text>
+<text x="639.3" y="77.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">93.2</text>
+<text x="24.0" y="121.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">DeBERTa-v3-large</text>
+<path d="M251.2 116.0L632.2 116.0" stroke="#111111" stroke-width="2"/>
+<circle cx="251.2" cy="116.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="632.2" cy="116.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="237.2" y="121.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">82.1</text>
+<text x="646.2" y="121.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">93.4</text>
+<text x="24.0" y="165.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">Qwen3-0.6B</text>
+<path d="M475.1 160.0L622.3 160.0" stroke="#111111" stroke-width="2"/>
+<circle cx="475.1" cy="160.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="622.3" cy="160.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="461.1" y="165.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">88.7</text>
+<text x="636.3" y="165.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">93.1</text>
+<text x="24.0" y="209.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">Qwen3-1.7B</text>
+<path d="M498.5 204.0L639.5 204.0" stroke="#111111" stroke-width="2"/>
+<circle cx="498.5" cy="204.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="639.5" cy="204.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="484.5" y="209.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">89.4</text>
+<text x="653.5" y="209.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">93.6</text>
+<text x="24.0" y="253.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">Qwen3-4B</text>
+<path d="M431.7 248.0L658.1 248.0" stroke="#111111" stroke-width="2"/>
+<circle cx="431.7" cy="248.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="658.1" cy="248.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="417.7" y="253.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">87.5</text>
+<text x="672.1" y="253.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">94.2</text>
+<text x="24.0" y="297.0" font-size="15" text-anchor="start" font-weight="400" fill="#1f2933">Qwen3-8B</text>
+<path d="M519.0 292.0L655.6 292.0" stroke="#111111" stroke-width="2"/>
+<circle cx="519.0" cy="292.0" r="7" fill="#111111" stroke="#ffffff" stroke-width="2"/>
+<circle cx="655.6" cy="292.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="505.0" y="297.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">90.0</text>
+<text x="669.6" y="297.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">94.1</text>
+</svg>

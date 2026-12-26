@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 382" width="800" height="382" font-family="Helvetica, Arial, sans-serif">
+<rect width="800" height="382" fill="#ffffff" rx="10"/>
+<circle cx="31.0" cy="26.0" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="45.0" y="31.0" font-size="14" text-anchor="start" font-weight="400" fill="#66727f">LoRA</text>
+<text x="770.0" y="31.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">Bars: ± standard deviation over 3 seeds</text>
+<path d="M76.0 318.0L770.0 318.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="66.0" y="323.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">92.5%</text>
+<path d="M76.0 253.0L770.0 253.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="66.0" y="258.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">93.0%</text>
+<path d="M76.0 188.0L770.0 188.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="66.0" y="193.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">93.5%</text>
+<path d="M76.0 123.0L770.0 123.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="66.0" y="128.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">94.0%</text>
+<path d="M76.0 58.0L770.0 58.0" stroke="#e3e7eb" stroke-width="1.0"/>
+<text x="66.0" y="63.0" font-size="13" text-anchor="end" font-weight="400" fill="#66727f">94.5%</text>
+<text x="76.0" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">0</text>
+<text x="153.1" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">5</text>
+<text x="230.2" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">10</text>
+<text x="307.3" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">15</text>
+<text x="384.4" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">20</text>
+<text x="461.6" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">25</text>
+<text x="538.7" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">30</text>
+<text x="615.8" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">35</text>
+<text x="692.9" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">40</text>
+<text x="770.0" y="340.0" font-size="13" text-anchor="middle" font-weight="400" fill="#66727f">45</text>
+<text x="423.0" y="364.0" font-size="14" text-anchor="middle" font-weight="400" fill="#66727f">Time per message (ms), one at a time, adapters merged into the weights</text>
+<path d="M549.0 252.8L549.0 225.6" stroke="#257de0" stroke-width="2"/>
+<circle cx="549.0" cy="239.2" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="535.0" y="244.2" font-size="14" text-anchor="end" font-weight="700" fill="#1f2933">Qwen3-0.6B</text>
+<path d="M543.6 200.5L543.6 145.6" stroke="#257de0" stroke-width="2"/>
+<circle cx="543.6" cy="173.1" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="529.6" y="178.1" font-size="14" text-anchor="end" font-weight="700" fill="#1f2933">Qwen3-1.7B</text>
+<path d="M667.1 112.0L667.1 90.7" stroke="#257de0" stroke-width="2"/>
+<circle cx="667.1" cy="101.3" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="653.1" y="106.3" font-size="14" text-anchor="end" font-weight="700" fill="#1f2933">Qwen3-4B</text>
+<path d="M685.3 115.4L685.3 107.0" stroke="#257de0" stroke-width="2"/>
+<circle cx="685.3" cy="111.2" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="699.3" y="116.2" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">Qwen3-8B</text>
+<path d="M251.8 241.5L251.8 214.4" stroke="#257de0" stroke-width="2"/>
+<circle cx="251.8" cy="228.0" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="265.8" y="233.0" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">BERT-large</text>
+<path d="M576.8 264.7L576.8 137.7" stroke="#257de0" stroke-width="2"/>
+<circle cx="576.8" cy="201.2" r="7" fill="#257de0" stroke="#257de0" stroke-width="2"/>
+<text x="590.8" y="206.2" font-size="14" text-anchor="start" font-weight="700" fill="#1f2933">DeBERTa-v3-large</text>
+</svg>
