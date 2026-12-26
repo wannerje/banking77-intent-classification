@@ -1,93 +1,101 @@
-# Banking77 intent classification
+# Banking77 - intent classification benchmark
 
-Classify customer-support messages into the 77 intents of [Banking77](https://huggingface.co/datasets/PolyAI/banking77) (e.g. `card_arrival`, `transfer_timing`). A **frozen** transformer (`google-bert/bert-large-cased`) turns each message into one vector (mean pooling), and a small classifier is trained on top: an MLP or a logistic regression. Their settings were chosen with cross-validation on the training set; the test set is used only once, at the end.
+This project benchmarks different approaches to intent classification on [PolyAI's Banking77](https://huggingface.co/datasets/PolyAI/banking77) dataset: customer messages to a bank, sorted into 77 intents. It compares six models, frozen and fine-tuned (fully or with LoRA): BERT-large, DeBERTa-v3-large and Qwen3 in four sizes (0.6B, 1.7B, 4B and 8B). It also tests learnable pooling on two of them: DeBERTa-v3-large, frozen and fine-tuned, and fine-tuned Qwen3-4B (since it was the best model).
 
-## Status
+🎯 Final accuracy: **94.65%** & macro-F1: **94.66%**
 
-This frozen-encoder setup is the **baseline**. Fine-tuning the encoder itself is done (see [Results](#results)). The next step is to compare encoders with the same head: DeBERTa-v3-large (full fine-tuning) and Qwen3 models from 0.6B to 8B parameters (LoRA).
+🏆 Best model: Qwen3-4B + LoRA + vector attention pooling
 
-- [x] Baseline: frozen encoder + logistic regression / MLP (results below)
-- [x] Vector attention pooling on the frozen encoder (results below)
-- [x] Full fine-tuning of the encoder, same head (results below)
-- [x] Full fine-tuning with vector attention pooling (results below)
-- [ ] Other encoders: DeBERTa-v3-large, fully fine-tuned
-- [ ] Larger models with LoRA: Qwen3 0.6B, 1.7B, 4B and 8B (Base)
+*Both are measured on the official test set: 3,080 messages, balanced with 40 per intent.*
 
-## Setup
+## Summary
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
+From baseline to best model:
 
-```bash
-uv sync
-```
+| Step | Model | Trainable | Accuracy (%) | Macro-F1 (%) |
+|:---|:---|---:|---:|---:|
+| Baseline | BERT-large, frozen, mean pooling | 1.13M | 90.03 ± 0.36 | 90.04 |
+| Fine-tune with LoRA | BERT-large, LoRA, mean pooling | 8.2M | 93.19 ± 0.10 | 93.18 |
+| Larger model | Qwen3-4B, LoRA, mean pooling | 35.7M | 94.17 ± 0.08 | 94.16 |
+| Better pooling | Qwen3-4B, LoRA, vector attention | 37.0M | **94.65 ± 0.21** | **94.66** |
+
+Mean of 3 seeds, ± is the standard deviation.
+
+## Benchmark results
+
+All models use the 10,003 training messages. Settings were chosen on a 10% validation split of train, never on test. Results are the mean of 3 seeds on the test set.
+
+### 1. Frozen vs. fine-tuned with LoRA
+
+**Fine-tuning gives the largest gain.** It adds 3.2 points (BERT-large) to 11.3 points (DeBERTa-v3-large) over the same model left frozen. Every model averages its token vectors (mean pooling) and uses the same MLP classifier on top: its hidden size, dropout and learning rate were tuned once on frozen BERT-large and reused for all models, frozen and fine-tuned.
+
+<img src="figures/frozen-vs-finetuned.svg" width="100%" alt="Test accuracy of six models, frozen and fine-tuned with LoRA. BERT-large goes from 90.0 to 93.2%, DeBERTa-v3-large from 82.1 to 93.4%, Qwen3-0.6B from 88.7 to 93.1%, Qwen3-1.7B from 89.4 to 93.6%, Qwen3-4B from 87.5 to 94.2% and Qwen3-8B from 90.0 to 94.1%.">
+
+**LoRA does almost as well as training every weight.** It trains about 2% of the weights and loses 0.3 to 0.6 points, which is within noise:
+
+| Model | LoRA (%) | All weights (%) | Weights LoRA trains |
+|:---|---:|---:|---:|
+| BERT-large | 93.19 ± 0.10 | 93.59 ± 0.23 | 8.2M of 335M (2.4%) |
+| DeBERTa-v3-large | 93.40 ± 0.49 | 93.95 ± 0.21 | 8.2M of 435M (1.9%) |
+| Qwen3-0.6B | 93.11 ± 0.10 | 93.38 ± 0.19 | 11.2M of 597M (1.9%) |
+
+The catch is speed: with the adapters kept as separate layers, a BERT-large message takes 24 ms instead of 11. Merging them into the weights removes that cost.
+
+**Once fine-tuned, the choice of model matters little.** All six land within 1.1 points of each other. Qwen3-4B gets about 30 more messages right than BERT-large, out of 3,080, but takes over 3 times longer per message. I would pick BERT-large for most uses.
+
+The graph plots each model's test accuracy against its time per message, with the LoRA adapters merged into the weights, so every model runs at the speed of a normal model of its size.
+
+![Test accuracy against time per message for six models fine-tuned with LoRA, adapters merged. BERT-large is the fastest at 11.4 ms, and Qwen3-4B the most accurate at 94.2% and 38.3 ms.](figures/accuracy-vs-speed.svg)
+
+| Model | Accuracy (%) | Trainable | Time per message, merged | Adapters separate | Memory |
+|:---|---:|---:|---:|---:|---:|
+| BERT-large | 93.19 ± 0.10 | 8.2M | **11.4 ms** | 25.8 ms | 1.5 GB |
+| DeBERTa-v3-large | 93.40 ± 0.49 | 8.2M | 32.5 ms | 51.9 ms | 2.3 GB |
+| Qwen3-0.6B | 93.11 ± 0.10 | 11.2M | 30.7 ms | 54.8 ms | **1.3 GB** |
+| Qwen3-1.7B | 93.61 ± 0.21 | 19.6M | 30.3 ms | 55.6 ms | 3.7 GB |
+| Qwen3-4B | **94.17 ± 0.08** | 35.7M | 38.3 ms | 73.0 ms | 8.5 GB |
+| Qwen3-8B | 94.09 ± 0.03 | 47.9M | 39.5 ms | 73.0 ms | 15.7 GB |
+
+All rows are fine-tuned with LoRA, as in the graph. Memory was measured on BERT-large and DeBERTa trained on all weights and on Qwen3 with separate adapters; a merged model has the same weights, so it needs about the same.
+
+### 2. Vector attention pooling
+
+**Why look at the whole sentence differently.** Mean pooling gives every token the same weight. Vector attention learns how much each token counts, separately for each feature of its vector, so the classifier can lean on the words that matter. It adds only a small layer (0.5M weights on DeBERTa-v3-large, 1.3M on Qwen3-4B).
+
+| Model | Training | Mean (%) | Vector attention (%) |
+|:---|:---|---:|---:|
+| DeBERTa-v3-large | frozen | 82.11 ± 0.42 | 90.03 ± 0.41 |
+| DeBERTa-v3-large | all weights | 93.95 ± 0.21 | 94.02 ± 0.31 |
+| Qwen3-4B | LoRA | 94.14 ± 0.28 | **94.65 ± 0.21** |
+
+**It helps most when the model stays frozen:** +7.9 points on DeBERTa-v3-large, whose averaged vectors are poor. Once the model is fine-tuned, it can learn to put the useful information into its token vectors itself, so vector attention adds half a point at most, within noise. On Qwen3-4B it still wins for every seed and gives my best result.
+
+Vector attention has its own classifier settings, so not all of the gain comes from pooling. All rows are the mean of 3 seeds. DeBERTa ran on an RTX PRO 5000 and Qwen3-4B on an RTX 4090, so compare rows only within a model.
 
 ## Run
 
+You need [uv](https://docs.astral.sh/uv/), and preferably an NVIDIA GPU for fine-tuning.
+
 ```bash
-uv run train.py                       # MLP
-uv run train.py --approach logreg     # logistic regression
-uv run train.py --pooling vector      # MLP on learnable vector attention pooling
-uv run train.py --help                # all options
-uv run finetune.py                    # fine-tune the encoder with the mean-pooling MLP head
-uv run finetune.py --pooling vector   # fine-tune the encoder with the vector attention MLP head
-uv run finetune.py --checkpoint microsoft/deberta-v3-large --lr 1e-5   # another encoder
-uv run finetune.py --checkpoint Qwen/Qwen3-8B-Base --dtype bfloat16 --lora-rank 16 --lr 2e-4 \
-  --gradient-checkpointing            # LoRA: the encoder is frozen, low-rank adapters are trained
-uv run compare.py                     # table of all saved runs
-RATE=0.40 bash encoders.sh            # all the encoders, learning rates chosen on validation (see INSTANCE.md)
+uv sync
+uv run train.py --pooling vector   # frozen BERT-large
+uv run finetune.py                 # fine-tuned BERT-large
+uv run scripts/compare.py          # table of your runs
 ```
 
-With `--lora-rank`, the encoder is loaded frozen and only small low-rank updates of its linear layers are trained, with the pooling and the head. `--dtype bfloat16` halves the memory of the encoder (needed for the 8B model on a 24 GB GPU); the pooling and the head stay in float32.
+The best model, which needs about 32 GB of GPU memory to train:
 
-The first run computes the embeddings and caches them in `embeddings_cache/`; later runs take under a minute. Each run is saved in `runs/`.
-
-Every run also records its training time, peak memory and environment (hardware, library versions, git commit). Add `--benchmark` to measure inference from raw text (latency at batch size 1, throughput at batch size 32, peak memory, model size), and `--gpu-hourly-rate` to estimate the training cost. Timings are only comparable on the same hardware, and peak memory on Apple Silicon is approximate (sampled).
-
-Fine-tuning is much slower without an NVIDIA GPU: [INSTANCE.md](INSTANCE.md) shows how to run it on a rented one.
-
-## Results
-
-All models use BERT-large, are trained on the full BANKING77 training set (10,003 samples) and are evaluated once on the official test set (3,080 samples). All runs were done on one NVIDIA RTX 3090 (24 GB) rented on [Vast.ai](https://vast.ai) for $0.18 per hour.
-
-| Encoder | Pooling | Classifier | Trainable params | Test accuracy | Test macro-F1 | Training time |
-|---|---|---|---|---|---|---|
-| Frozen | Mean | LogReg | 0.08M | 89.4% | 89.4% | 32 s |
-| Frozen | Mean | MLP | 1.13M | 89.6% | 89.6% | 46 s |
-| Frozen | Vector attention | MLP | 1.61M | 91.9% | 92.0% | 54 s |
-| Fine-tuned | Mean | MLP | 334.7M | 93.2% | 93.2% | 6.2 min |
-| Fine-tuned | Vector attention | MLP | 335.2M | **93.7%** | **93.7%** | 6.2 min |
-
-### Findings
-
-Fine-tuning the encoder beats every frozen model: with the same head, it adds 3.6 points with mean pooling and 1.8 points with vector attention. Vector attention alone already does a lot on the frozen encoder (+2.3 points) while training only 1.6M parameters instead of 335M, so it is a good trade-off when training resources are limited. At inference, though, all models cost about the same (about 11 ms per message), since each one still runs the full BERT-large. Once the encoder is fine-tuned, vector attention adds only 0.5 points, which is within noise.
-
-### Where it still fails
-
-The most frequent mistakes of the best model (fine-tuned, vector attention) are between intents that are close in meaning. Each intent has 40 test messages.
-
-| True intent | Predicted as | Messages |
-|---|---|---|
-| `balance_not_updated_after_bank_transfer` | `transfer_not_received_by_recipient` | 5 |
-| `balance_not_updated_after_bank_transfer` | `transfer_timing` | 4 |
-| `card_arrival` | `card_delivery_estimate` | 4 |
-| `get_disposable_virtual_card` | `getting_virtual_card` | 4 |
-| `card_payment_not_recognised` | `compromised_card` | 4 |
-
-`balance_not_updated_after_bank_transfer` is the hardest intent (F1 77.9%), as it was for every model.
-
-### Experimental details
-
-- Single runs with seed 1234 using the defaults in `train.py` and `finetune.py`. Differences under about 1 point are noise.
-- Each fine-tuned model uses the same classification head as the frozen model with the same pooling. The head settings were tuned for the frozen encoder and reused unchanged.
-- Encoder learning rate (2e-5) selected from {2e-5, 3e-5, 5e-5} on a 10% validation split over 5 epochs, separately for each pooling. Both chose 2e-5.
-- The frozen models and the mean-pooling fine-tune were also run on an Apple M4 (24 GB), with results within 0.6 points of these. Fine-tuning takes about 6 minutes on the RTX 3090 and about 90 minutes on the M4.
+```bash
+uv run finetune.py --checkpoint Qwen/Qwen3-4B-Base --dtype bfloat16 \
+  --lora-rank 16 --lr 2e-4 --pooling vector
+```
 
 ## References
 
-- Casanueva et al., 2020. *Efficient Intent Detection with Dual Sentence Encoders.* [arXiv:2003.04807](https://arxiv.org/abs/2003.04807) (the Banking77 dataset)
-- Devlin et al., 2019. *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding.* [arXiv:1810.04805](https://arxiv.org/abs/1810.04805)
-- He et al., 2021. *DeBERTaV3: Improving DeBERTa using ELECTRA-Style Pre-Training with Gradient-Disentangled Embedding Sharing.* [arXiv:2111.09543](https://arxiv.org/abs/2111.09543)
-- Hu et al., 2021. *LoRA: Low-Rank Adaptation of Large Language Models.* [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
-- Lin et al., 2017. *A Structured Self-attentive Sentence Embedding.* [arXiv:1703.03130](https://arxiv.org/abs/1703.03130) (attention pooling with a Tanh scoring MLP)
-- Qwen Team, 2025. *Qwen3 Technical Report.* [arXiv:2505.09388](https://arxiv.org/abs/2505.09388)
-- Shen et al., 2018. *DiSAN: Directional Self-Attention Network for RNN/CNN-Free Language Understanding.* [arXiv:1709.04696](https://arxiv.org/abs/1709.04696) (multi-dimensional attention: one weight per feature)
+1. Casanueva, I., Temčinas, T., Gerz, D., Henderson, M., & Vulić, I. (2020). [Efficient Intent Detection with Dual Sentence Encoders](https://arxiv.org/abs/2003.04807). *NLP4ConvAI Workshop, ACL 2020*.
+2. PolyAI (2020). [Banking77](https://huggingface.co/datasets/PolyAI/banking77) [Dataset]. Hugging Face.
+3. Devlin, J., Chang, M.-W., Lee, K., & Toutanova, K. (2019). [BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding](https://arxiv.org/abs/1810.04805). *NAACL 2019*.
+4. He, P., Gao, J., & Chen, W. (2023). [DeBERTaV3: Improving DeBERTa using ELECTRA-Style Pre-Training with Gradient-Disentangled Embedding Sharing](https://arxiv.org/abs/2111.09543). *ICLR 2023*.
+5. Qwen Team (2025). [Qwen3 Technical Report](https://arxiv.org/abs/2505.09388). *arXiv:2505.09388*.
+6. Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., & Chen, W. (2022). [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685). *ICLR 2022*.
+7. Shen, T., Zhou, T., Long, G., Jiang, J., Pan, S., & Zhang, C. (2018). [DiSAN: Directional Self-Attention Network for RNN/CNN-Free Language Understanding](https://arxiv.org/abs/1709.04696). *AAAI 2018*. (vector attention pooling)
