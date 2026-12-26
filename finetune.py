@@ -45,9 +45,14 @@ HEAD_DEFAULTS = {
     "last": {"hidden_size": 1024, "dropout": 0.58, "head_lr": 2.3e-4},  # mean's head, reused (not tuned)
     "vector": {"hidden_size": 512, "dropout": 0.57, "head_lr": 2.8e-4, "attention_size": 512},
 }
-# LoRA: the linear layers adapted (Qwen3 / Llama names: attention and MLP projections, all of them,
-# as in QLoRA) and the dropout on their input. Not tuned.
-LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+# LoRA: the linear layers adapted, per architecture (config.model_type): all the attention and
+# feed-forward projections of the transformer layers, as in QLoRA, as (submodule, layer names).
+# BERT's pooler is left out: mean pooling does not use it. The dropout is on their input. Not tuned.
+LORA_TARGETS = {
+    "qwen3": ("layers", ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")),
+    "bert": ("encoder", ("query", "key", "value", "dense")),
+    "deberta-v2": ("encoder", ("query_proj", "key_proj", "value_proj", "dense")),  # DeBERTa-v3 too
+}
 LORA_DROPOUT = 0.05
 DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 
@@ -55,6 +60,9 @@ parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.R
 parser.add_argument("--pooling", choices=["mean", "last", "vector"], default="mean",
                     help="tokens -> message vector: masked mean, last real token (for decoders), "
                          "or vector attention trained with the rest")
+parser.add_argument("--head", choices=["mlp", "linear"], default="mlp",
+                    help="classifier on the message vector: the frozen baseline's MLP (default), or one linear "
+                         "layer (logistic regression, trained with the encoder)")
 parser.add_argument("--dataset", default="PolyAI/banking77", help="HF dataset with train/test splits and text/label columns")
 parser.add_argument("--checkpoint", default="google-bert/bert-large-cased",
                     help="HF encoder or decoder (e.g. microsoft/deberta-v3-large, Qwen/Qwen3-8B-Base)")
@@ -73,7 +81,7 @@ parser.add_argument("--weight-decay", type=float, default=0.01, help="on weight 
 parser.add_argument("--seed", type=int, default=1234)
 parser.add_argument("--lora-rank", type=int, default=0,
                     help="0 (default) = full fine-tuning; r > 0 = freeze the encoder and train rank-r LoRA "
-                         f"adapters on its {', '.join(LORA_TARGETS)} layers")
+                         f"adapters on all its attention and feed-forward projections (model types: {', '.join(LORA_TARGETS)})")
 parser.add_argument("--lora-alpha", type=float, help="LoRA scaling numerator (update x alpha/rank); default: 2 x rank")
 parser.add_argument("--dtype", choices=list(DTYPES), default="float32",
                     help="encoder weights; bfloat16 halves the memory (needed for 8B models), pooling and head "
@@ -125,8 +133,12 @@ print(f"Train: {len(train_y)} | Validation: {n_val} | Test: {len(test)}")
 # head (then pooling) first, right after seeding, in the order of train.py: same initial weights
 # as the frozen baseline's
 hidden_size = AutoConfig.from_pretrained(args.checkpoint).hidden_size
-head = build_classifier(hidden_size, num_classes, hidden_size=head_config["hidden_size"],
-                        dropout=head_config["dropout"])
+if args.head == "mlp":
+    head = build_classifier(hidden_size, num_classes, hidden_size=head_config["hidden_size"],
+                            dropout=head_config["dropout"])
+else:
+    head = torch.nn.Linear(hidden_size, num_classes)  # [batch, hidden] -> [batch, num_classes]
+    head_config = {k: v for k, v in head_config.items() if k not in ("hidden_size", "dropout")}
 pooling = AttentionPooling(hidden_size, head_config["attention_size"]) if args.pooling == "vector" else args.pooling
 print(f"Loading {args.checkpoint} ({args.dtype}) ...")
 tokenizer = AutoTokenizer.from_pretrained(args.checkpoint)
@@ -134,7 +146,11 @@ encoder = AutoModel.from_pretrained(args.checkpoint, dtype=DTYPES[args.dtype])
 if hasattr(encoder.config, "use_cache"):
     encoder.config.use_cache = False  # decoders: no key/value cache, it only serves text generation
 if args.lora_rank:
-    n_wrapped = add_lora(encoder, LORA_TARGETS, args.lora_rank, args.lora_alpha, LORA_DROPOUT)
+    if encoder.config.model_type not in LORA_TARGETS:
+        raise SystemExit(f"--lora-rank: no LoRA targets for model type {encoder.config.model_type!r}: "
+                         f"add its layer names to LORA_TARGETS")
+    scope, targets = LORA_TARGETS[encoder.config.model_type]
+    n_wrapped = add_lora(encoder, targets, args.lora_rank, args.lora_alpha, LORA_DROPOUT, scope=scope)
     print(f"LoRA: rank {args.lora_rank}, alpha {args.lora_alpha:g}, on {n_wrapped} linear layers; rest of the encoder frozen")
 if args.gradient_checkpointing:
     encoder.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -222,7 +238,7 @@ run = {
         "train_batch_size": TRAIN_BATCH_SIZE,
         "warmup_fraction": WARMUP_FRACTION,
         "max_grad_norm": MAX_GRAD_NORM,
-        **({"lora_targets": list(LORA_TARGETS), "lora_dropout": LORA_DROPOUT} if args.lora_rank else {}),
+        **({"lora_scope": scope, "lora_targets": list(targets), "lora_layers": n_wrapped, "lora_dropout": LORA_DROPOUT} if args.lora_rank else {}),
         "device": str(device),
     },
     "metrics": {
