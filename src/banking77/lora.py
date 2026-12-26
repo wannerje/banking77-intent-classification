@@ -33,16 +33,18 @@ class LoRALinear(nn.Module):
         return self.base(x) + self.lora_b(self.lora_a(self.dropout(x))) * self.scaling
 
 
-def add_lora(model, targets, rank, alpha, dropout=0.0):
+def add_lora(model, targets, rank, alpha, dropout=0.0, scope=None):
     """Freeze all of `model` and wrap every nn.Linear whose own name is in `targets` with LoRALinear.
 
     targets: layer names such as ("q_proj", "v_proj"), matched against the last part of each
-    module's name. The new A and B are float32 (the optimizer keeps float32 weights even when the
+    module's name. scope: if given, only layers inside this submodule (e.g. "encoder", which leaves
+    out BERT's pooler). The new A and B are float32 (the optimizer keeps float32 weights even when the
     encoder is in bfloat16). Returns the number of layers wrapped; raises if none matched.
     """
     model.requires_grad_(False)
     matches = [(name, module) for name, module in model.named_modules()
-               if isinstance(module, nn.Linear) and name.rsplit(".", 1)[-1] in targets]
+               if isinstance(module, nn.Linear) and name.rsplit(".", 1)[-1] in targets
+               and (scope is None or name.startswith(scope + "."))]
     if not matches:
         raise ValueError(f"no nn.Linear named one of {sorted(targets)} in {type(model).__name__}")
     for name, module in matches:
