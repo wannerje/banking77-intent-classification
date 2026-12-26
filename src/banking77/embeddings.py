@@ -3,6 +3,9 @@
 Two kinds, each with its own cache file:
     meanpool  one vector per message (masked mean of the token vectors)
     tokens    the token vectors themselves, for learnable pooling (see pooling.py)
+
+The encoder runs in float32 by default, or in bfloat16 for large models (half the memory); the
+embeddings are cast to float32 either way, and the dtype is part of the cache key.
 """
 
 import functools
@@ -19,6 +22,7 @@ from banking77.benchmark import PeakMemory, Timer, environment_info
 from banking77.pooling import mean_pool
 
 MEANPOOL, TOKENS = "meanpool", "tokens"  # kinds of embeddings, part of the cache key
+DTYPES = {"float32": torch.float32, "bfloat16": torch.bfloat16}  # encoder weights
 
 
 def slug(text):
@@ -26,8 +30,12 @@ def slug(text):
     return re.sub(r"[^A-Za-z0-9.\-]+", "_", text)
 
 
-def cache_path(cache_dir, dataset_name, checkpoint, split_name, n_examples, shuffle_seed, kind=MEANPOOL):
-    """e.g. embeddings_cache/banking77__google-bert_bert-large-cased__train__n1000__seed1234__meanpool.pt"""
+def cache_path(cache_dir, dataset_name, checkpoint, split_name, n_examples, shuffle_seed, kind=MEANPOOL,
+               dtype="float32"):
+    """e.g. embeddings_cache/banking77__google-bert_bert-large-cased__train__n1000__seed1234__meanpool.pt
+
+    A dtype other than float32 is added at the end (..._meanpool__bfloat16.pt), so float32 names are unchanged.
+    """
     parts = [
         slug(dataset_name.split("/")[-1]),
         slug(checkpoint),
@@ -36,14 +44,18 @@ def cache_path(cache_dir, dataset_name, checkpoint, split_name, n_examples, shuf
         f"seed{shuffle_seed}" if shuffle_seed is not None else "noshuffle",
         kind,
     ]
+    if dtype != "float32":
+        parts.append(dtype)
     return Path(cache_dir) / ("__".join(parts) + ".pt")
 
 
 @functools.cache  # loaded at most once, and only if some split is not cached
-def load_model(checkpoint, device):
-    print(f"Loading {checkpoint} ...")
+def load_model(checkpoint, device, dtype="float32"):
+    print(f"Loading {checkpoint} ({dtype}) ...")
     tokenizer = AutoTokenizer.from_pretrained(checkpoint)
-    model = AutoModel.from_pretrained(checkpoint).to(device)
+    model = AutoModel.from_pretrained(checkpoint, dtype=DTYPES[dtype]).to(device)
+    if hasattr(model.config, "use_cache"):
+        model.config.use_cache = False  # decoders: no key/value cache, it only serves text generation
     model.requires_grad_(False)  # freeze the weights
     model.eval()                 # evaluation mode, no dropout
     return tokenizer, model
@@ -58,14 +70,14 @@ def encoder_num_parameters(checkpoint):
     return sum(p.numel() for p in model.parameters())
 
 
-def compute_embeddings(split, checkpoint, device, batch_size=16, kind=MEANPOOL):
+def compute_embeddings(split, checkpoint, device, batch_size=16, kind=MEANPOOL, dtype="float32"):
     """Embed all texts of a split.
 
     meanpool: masked mean pooling -> {"x": [N, hidden]}
     tokens:   the token vectors of every message, padding removed, concatenated in float16
               (half the disk and memory) -> {"tokens": [total_tokens, hidden], "lengths": [N]}
     """
-    tokenizer, model = load_model(checkpoint, device)
+    tokenizer, model = load_model(checkpoint, device, dtype)
     vectors, lengths = [], []
     with torch.inference_mode():
         for start in tqdm(range(0, len(split), batch_size), desc="Embedding"):
@@ -77,14 +89,14 @@ def compute_embeddings(split, checkpoint, device, batch_size=16, kind=MEANPOOL):
                 return_tensors="pt",
             ).to(device)
 
-            # one vector per token: [batch, seq_len, hidden]
-            token_vectors = model(**inputs).last_hidden_state
+            # one vector per token, in float32 whatever the encoder's dtype: [batch, seq_len, hidden]
+            token_vectors = model(**inputs).last_hidden_state.float()
 
             if kind == TOKENS:
-                # keep only the real tokens of each message (padding is on the right)
-                for vecs, n in zip(token_vectors, inputs["attention_mask"].sum(dim=1).tolist()):
-                    vectors.append(vecs[:n].half().cpu())
-                    lengths.append(n)
+                # keep only the real tokens of each message, with padding on either side
+                for vecs, mask in zip(token_vectors, inputs["attention_mask"].bool()):
+                    vectors.append(vecs[mask].half().cpu())
+                    lengths.append(int(mask.sum()))
                 continue
 
             # masked mean pooling: one vector per message, ignoring padding
@@ -94,7 +106,7 @@ def compute_embeddings(split, checkpoint, device, batch_size=16, kind=MEANPOOL):
     return {"x": torch.cat(vectors, dim=0)}
 
 
-def load_or_compute(split, path, checkpoint, device, batch_size=16, kind=MEANPOOL):
+def load_or_compute(split, path, checkpoint, device, batch_size=16, kind=MEANPOOL, dtype="float32"):
     """Return (x, y) for a split, reading the cache file or creating it.
 
     meanpool: x is a [N, hidden] tensor.
@@ -106,14 +118,15 @@ def load_or_compute(split, path, checkpoint, device, batch_size=16, kind=MEANPOO
         data = torch.load(path)
     else:
         print(f"No cache found, computing: {path}")
-        load_model(checkpoint, device)  # loaded before the timer: loading is not extraction
+        load_model(checkpoint, device, dtype)  # loaded before the timer: loading is not extraction
         with Timer(device) as timer, PeakMemory(device) as memory:
-            embeddings = compute_embeddings(split, checkpoint, device, batch_size, kind)
+            embeddings = compute_embeddings(split, checkpoint, device, batch_size, kind, dtype)
         data = {
             **embeddings,
             "y": torch.tensor(split["label"]),
             "checkpoint": checkpoint,
             "pooling": kind,
+            "dtype": dtype,
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(data, path)
@@ -152,7 +165,7 @@ def get_device():
 
 
 def embed_dataset(dataset_name, checkpoint, device, num_train=None, seed=1234,
-                  cache_dir="embeddings_cache", batch_size=16, kind=MEANPOOL):
+                  cache_dir="embeddings_cache", batch_size=16, kind=MEANPOOL, dtype="float32"):
     """Load a dataset and its (cached) embeddings.
 
     Returns train_x, train_y, test_x, test_y (on `device`) and the label names.
@@ -169,10 +182,10 @@ def embed_dataset(dataset_name, checkpoint, device, num_train=None, seed=1234,
     print(f"Distinct classes in train subset: {len(set(train['label']))}/{len(label_names)}")
 
     # the model is loaded only if a split is missing from the cache
-    train_path = cache_path(cache_dir, dataset_name, checkpoint, "train", len(train), seed, kind)
-    test_path = cache_path(cache_dir, dataset_name, checkpoint, "test", len(test), None, kind)
-    train_x, train_y = load_or_compute(train, train_path, checkpoint, device, batch_size, kind)
-    test_x, test_y = load_or_compute(test, test_path, checkpoint, device, batch_size, kind)
+    train_path = cache_path(cache_dir, dataset_name, checkpoint, "train", len(train), seed, kind, dtype)
+    test_path = cache_path(cache_dir, dataset_name, checkpoint, "test", len(test), None, kind, dtype)
+    train_x, train_y = load_or_compute(train, train_path, checkpoint, device, batch_size, kind, dtype)
+    test_x, test_y = load_or_compute(test, test_path, checkpoint, device, batch_size, kind, dtype)
     return to_device(train_x, device), train_y.to(device), to_device(test_x, device), test_y.to(device), label_names
 
 

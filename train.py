@@ -4,6 +4,7 @@
     uv run train.py --approach logreg
     uv run train.py --pooling vector   # learnable vector attention pooling instead of mean pooling (MLP only)
     uv run train.py --checkpoint sentence-transformers/all-mpnet-base-v2
+    uv run train.py --checkpoint Qwen/Qwen3-8B-Base --dtype bfloat16   # large encoder in half the memory
     uv run train.py --val-fraction 0.1 --epochs 60   # hold out 10% and pick the best epoch on it
     uv run train.py --benchmark --gpu-hourly-rate 0.4  # also measure inference latency and throughput
 
@@ -30,7 +31,7 @@ from banking77.classifier import (
     make_loader, make_logreg, parameter_summary, predict, stratified_split,
 )
 from banking77.embeddings import (
-    MEANPOOL, TOKENS, cache_path, embed_dataset, encoder_num_parameters, get_device, load_model, read_extraction,
+    DTYPES, MEANPOOL, TOKENS, cache_path, embed_dataset, encoder_num_parameters, get_device, load_model, read_extraction,
 )
 from banking77.pooling import AttentionPooling, PooledClassifier, attention_num_parameters, mean_pool
 
@@ -54,6 +55,9 @@ parser.add_argument("--pooling", choices=["mean", "vector"], default="mean",
                          "trained jointly with the MLP")
 parser.add_argument("--dataset", default="PolyAI/banking77", help="HF dataset with train/test splits and text/label columns")
 parser.add_argument("--checkpoint", default="google-bert/bert-large-cased", help="HF encoder")
+parser.add_argument("--dtype", choices=list(DTYPES), default="float32",
+                    help="frozen encoder weights; bfloat16 halves the memory (needed for 8B models), "
+                         "the embeddings and the classifier stay in float32")
 parser.add_argument("--num-train", type=int, default=None, help="use only N training examples (default: all)")
 parser.add_argument("--val-fraction", type=float, default=0.0,
                     help="share of train held out (stratified) to choose the best epoch; "
@@ -94,7 +98,7 @@ print(f"Using device: {device}")
 full_x, full_y, test_x, test_y, label_names = embed_dataset(
     args.dataset, args.checkpoint, device,
     num_train=args.num_train, seed=args.seed, cache_dir=CACHE_DIR, batch_size=EMB_BATCH_SIZE,
-    kind=TOKENS if attention else MEANPOOL,
+    kind=TOKENS if attention else MEANPOOL, dtype=args.dtype,
 )
 num_classes = len(label_names)
 hidden_size = full_x[0].shape[-1]
@@ -180,8 +184,10 @@ for c in errors["top_confusions"]:
 # --benchmark, inference from raw text through the frozen encoder and the trained classifier
 kind = TOKENS if attention else MEANPOOL
 extraction = {
-    "train": read_extraction(cache_path(CACHE_DIR, args.dataset, args.checkpoint, "train", len(full_y), args.seed, kind)),
-    "test": read_extraction(cache_path(CACHE_DIR, args.dataset, args.checkpoint, "test", len(test_y), None, kind)),
+    "train": read_extraction(cache_path(CACHE_DIR, args.dataset, args.checkpoint, "train", len(full_y), args.seed, kind,
+                                         args.dtype)),
+    "test": read_extraction(cache_path(CACHE_DIR, args.dataset, args.checkpoint, "test", len(test_y), None, kind,
+                                        args.dtype)),
 }
 training = training_summary(
     fit_timer.seconds, samples_processed, fit_memory.result, args.gpu_hourly_rate,
@@ -193,14 +199,14 @@ print(f"\nTraining: {training['fit_seconds']:.1f}s (+ embedding extraction: {ext
 
 inference = None
 if args.benchmark:
-    tokenizer, encoder = load_model(args.checkpoint, device)
+    tokenizer, encoder = load_model(args.checkpoint, device, args.dtype)
     texts = list(load_dataset(args.dataset)["test"]["text"])
 
     def preprocess(batch_texts):
         return tokenizer(batch_texts, padding=True, truncation=True, return_tensors="pt").to(device)
 
     def forward(inputs):
-        tokens = encoder(**inputs).last_hidden_state  # [batch, seq_len, hidden]
+        tokens = encoder(**inputs).last_hidden_state.float()  # [batch, seq_len, hidden], float32 like the head
         if attention:
             return classifier((tokens, inputs["attention_mask"].bool()))
         vectors = mean_pool(tokens, inputs["attention_mask"])
